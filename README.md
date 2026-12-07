@@ -158,3 +158,67 @@ Footnotes
 (3) CDS 303, Week 11-1, Dimensionality Reduction, slides 30–33 (Explained Variance, Scree Plot, Number of Principal Components).
 
 (4) CDS 303, Week 3-1, Model Overfitting, slides 16–18 (Validation Set, Test Set, Cross-validation).
+
+AI(claude response)
+
+1. Fraud detection with 95% accuracy
+
+Not necessarily, and it's probably worse than it sounds. A trivial model that predicts "not fraud" for every transaction scores 98% accuracy, so 95% may be below baseline and could be missing most fraud. Accuracy is the wrong metric under this imbalance.
+
+I'd start with the confusion matrix and look at precision, recall, and F1 on the fraud class, plus PR-AUC, which is more informative than ROC-AUC when positives are rare. The metric should reflect business cost. A missed fraud usually costs far more than a false alarm, so I'd pick an operating threshold by minimizing expected cost, or by fixing recall at a target while monitoring review workload.
+
+To improve it, I'd first tune the decision threshold, since the default 0.5 is rarely right. Then I'd try class weights or a cost-sensitive loss, and resampling such as undersampling the majority class or SMOTE, applied only inside training folds to avoid leakage. Gradient-boosted trees often work well here, along with feature engineering like transaction velocity. I'd validate with stratified, time-based splits, since fraud patterns drift, and calibrate probabilities if scores feed downstream decisions.
+
+2. Loan default: logistic regression vs. decision tree vs. random forest
+
+I'd start with logistic regression as the baseline and likely the production choice, and benchmark a tree ensemble against it.
+
+Logistic regression is interpretable, well calibrated, fast, and stable. In lending that matters: regulators expect you to explain why an applicant was declined, and coefficients or scorecards make that straightforward. Its weakness is that it only captures linear, additive effects unless I engineer interactions or bins.
+
+A single decision tree is easy to visualize but high-variance and prone to overfitting. Small data changes produce very different trees, so I wouldn't ship it alone.
+
+A random forest averages many decorrelated trees, capturing non-linearities and interactions with little tuning, and usually beats the other two on pure discrimination. The cost is opacity and poorer probability calibration, though SHAP and post-hoc calibration partly address both.
+
+I'd compare all three with cross-validation on AUC, PR-AUC, and KS, using a time-based holdout. If the forest's lift is marginal, I'd choose logistic regression for transparency and governance. If the lift is material, I'd deploy the ensemble (or gradient boosting) with explainability tooling and monitoring.
+
+3. Choosing k and validating clusters without labels
+
+There's no single correct k, so I triangulate using several methods and then validate against the use case.
+
+To choose k, I'd use the elbow method on within-cluster sum of squares, the silhouette score, and the gap statistic, which compares inertia to a null reference distribution. For model-based clustering like Gaussian mixtures, BIC or AIC give a principled penalty. I'd look for agreement across methods rather than trusting one, since elbows are often ambiguous.
+
+Without labels, I'd argue quality on three fronts. Internal validity: silhouette, Davies-Bouldin, and Calinski-Harabasz show compact, well-separated clusters. Stability: I'd bootstrap or subsample the data, re-cluster, and measure agreement with adjusted Rand index. Clusters that persist across resamples and initializations are likely real structure, not noise. Interpretability and utility: I'd profile each cluster on its features, check that the segments are distinct and meaningful to domain experts, and test whether they're actionable, for instance whether they predict a downstream outcome or support differentiated marketing.
+
+I'd also visualize with PCA or UMAP as a sanity check, and be candid that clustering is exploratory: the final k is a judgment call balancing statistical evidence and business usefulness.
+
+4. Distance-based methods in high dimensions
+
+High dimensions undermine the intuition that distance is informative. As dimensionality grows, space expands exponentially, so data becomes sparse, and pairwise distances concentrate: the gap between the nearest and farthest neighbor shrinks relative to the distances themselves. When every point is roughly equidistant, "nearest neighbor" loses meaning, so k-NN predictions get noisy and k-means centroids become hard to distinguish. Irrelevant features compound this, since Euclidean distance weights every dimension equally and noise swamps signal.
+
+To address it, I'd first reduce dimensionality: feature selection to drop irrelevant inputs, PCA for linear structure, UMAP or autoencoders for non-linear structure, or pretrained embeddings for text and images. I'd standardize features so none dominates. I'd also reconsider the metric, since cosine distance often behaves better on sparse, high-dimensional data, and learned or Mahalanobis metrics can emphasize informative directions. For clustering, I might use spectral or subspace methods, or Gaussian mixtures on reduced features. At scale, approximate nearest-neighbor indexes like HNSW or FAISS help with speed, and more data helps with sparsity. I'd confirm the fix by cross-validating before and after reduction.
+
+5. PCA before a classifier
+
+PCA before a classifier is straightforward but has several pitfalls.
+
+For preprocessing, I'd split the data first, then fit everything on the training set only, including imputation, scaling, and PCA itself, to avoid leakage. I'd wrap it in a pipeline so cross-validation refits each fold. I'd impute missing values, encode categoricals appropriately (PCA expects numeric, continuous-ish features), and center the data, which most implementations do automatically. Crucially, I'd standardize features on different scales, since PCA maximizes variance and would otherwise be dominated by large-unit variables.
+
+To choose the number of components, I'd plot the scree curve and cumulative explained variance, commonly keeping 90–95%, or look for an elbow. Better still, I'd treat the number of components as a hyperparameter and tune it by cross-validated classifier performance, since the goal is predictive accuracy, not variance retention.
+
+PCA can hurt for a few reasons. It's unsupervised, so high-variance directions needn't be discriminative, and the class signal may live in low-variance components that get discarded. It's linear, so it misses non-linear structure. It reduces interpretability, and it can be unnecessary for regularized or tree-based models. Supervised alternatives like LDA or PLS may do better.
+
+Critique of AI-Generated Answers (Claude)
+
+I think Claude answered well in terms of technical knowledge. It also mentioned some concepts that I did not consider in my answers, such as PR-AUC, SMOTE, and different distance metrics in high-dimensional space.
+
+However, I think there is a difference between explaining what methods can be used and explaining why I would actually choose those methods in a given situation. For example, in question 1, Claude mentioned business cost, but I explained misclassification cost with an actual numerical example of $1,000 and $10.
+
+In question 2, Claude would consider using random forest if its predictive performance is significantly better. However, I would consider using both models and further reviewing the customer's information if the two models give significantly different results.
+
+In question 3, Claude used many evaluation metrics. If I were the interviewer, I would ask which metric the applicant would prioritize and why. Since I personally value efficiency, I explained why I would prioritize the elbow method and how I would consider business value through a department store example.
+
+In question 4, I think Claude responsed many useful methods, but I think it would be better to add how much improvement it could actually achieve compared to the time and cost invested.
+
+In question 5, I think handling categorical variables is something I should have also considered in my answer.
+
+In conclusion, I think Claude provided more technical options than I did. However, from a company's job interview perspective, I think explaining why I would make a certain decision and priortize is as important as knowing various methods.
